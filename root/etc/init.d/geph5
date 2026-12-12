@@ -10,7 +10,7 @@ INSTANCE_COUNT=0
 
 start_instance() {
 	local cfg="$1"
-	local enabled secret cdn77_mode cdn77_ip exit_mode exit_country exit_city http_proxy_ip http_proxy_port socks5_ip socks5_port	
+	local enabled secret cdn77_mode cdn77_ip exit_mode exit_country exit_city http_proxy_ip http_proxy_port socks5_ip socks5_port
 	config_get_bool enabled "$cfg" enabled 0
 	[ "$enabled" -eq 1 ] || return 0
 
@@ -33,18 +33,18 @@ start_instance() {
 	mkdir -p /var/etc /var/lib/geph/cache /run/geph/engine
 	local conf_file="/var/etc/geph5_${cfg}.yaml"
 
-	# 1. 写入头部基础字段与 Bunny 前置 ('0')
+	# 1. 写入头部基础字段与 Bunny ('0') / CDN77 ('500') 前置
 	cat <<EOF > "$conf_file"
 allow_direct: false
 allow_lan: true
 broker:
   priority_race:
-    '0':
+    "0":
       fronted:
         front: https://fonts.bunny.net/
         host: geph-broker-d5ff98b7.b-cdn.net
         override_dns: null
-    '500':
+    "500":
       fronted:
         front: https://www.cdn77.com/
         host: 1826209743.rsc.cdn77.org
@@ -56,20 +56,24 @@ EOF
 			*:*) FINAL_CDN_ADDR="$cdn77_ip" ;;
 			*) FINAL_CDN_ADDR="${cdn77_ip}:443" ;;
 		esac
-		echo "        override_dns:" >> "$conf_file"
-		echo "        - ${FINAL_CDN_ADDR}" >> "$conf_file"
+		cat <<EOF >> "$conf_file"
+        override_dns:
+          - ${FINAL_CDN_ADDR}
+EOF
 	else
-		echo "        override_dns: null" >> "$conf_file"
+		cat <<EOF >> "$conf_file"
+        override_dns: null
+EOF
 	fi
 
-	# 3. 写入 Gcore ('1000') 与 AWS Lambda Bouncer ('1500') 以及公钥指纹
+	# 3. 写入 Gcore ('1000')、AWS Lambda ('1500')、broker_keys 与基础运行参数
 	cat <<EOF >> "$conf_file"
-    '1000':
+    "1000":
       fronted:
         front: https://gcore.com/
         host: broker-gcore.geph.io
         override_dns: null
-    '1500':
+    "1500":
       aws_lambda:
         function_name: geph-lambda-bouncer
         obfs_key: 855MJGAMB58MCPJBB97NADJ36D64WM2T:C4TN2M1H68VNMRVCCH57GDV2C5VN6V3RB8QMWP235D0P4RT2ACV7GVTRCHX3EC37
@@ -80,7 +84,7 @@ broker_keys:
   mizaru_free: 0558216cbab7a9c46f298f4c26e171add9af87d0694988b8a8fe52ee932aa754
   mizaru_plus: cf6f58868c6d9459b3a63bc2bd86165631b3e916bad7f62b578cd9614e0bcb3b
 cache: /var/lib/geph/cache/db-${cfg}
-control_listen: 127.0.0.1:${current_control_port}
+control_listen: null
 control_listen_pipe: null
 control_listen_unix: /run/geph/engine/engine_${cfg}.sock
 credentials:
@@ -92,13 +96,17 @@ EOF
 	if [ "$exit_mode" = "auto" ]; then
 		echo "exit_constraint: auto" >> "$conf_file"
 	elif [ "$exit_mode" = "country_city" ]; then
-		echo "exit_constraint:" >> "$conf_file"
-		echo "  country_city:" >> "$conf_file"
-		echo "    - \"${exit_country}\"" >> "$conf_file"
-		echo "    - \"${exit_city}\"" >> "$conf_file"
+		cat <<EOF >> "$conf_file"
+exit_constraint:
+  country_city:
+    - "${exit_country}"
+    - "${exit_city}"
+EOF
 	else
-		echo "exit_constraint:" >> "$conf_file"
-		echo "  country: ${exit_country}" >> "$conf_file"
+		cat <<EOF >> "$conf_file"
+exit_constraint:
+  country: ${exit_country}
+EOF
 	fi
 
 	# 5. 写入监听、过滤及隧道回源地址
