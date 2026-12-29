@@ -13,7 +13,7 @@ env:
 
 jobs:
   build:
-    name: Build ${{ matrix.arch }} (${{ matrix.os_ver }})
+    name: Build ${{ matrix.target }}/${{ matrix.arch }} (${{ matrix.os_ver }})
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -22,33 +22,51 @@ jobs:
       matrix:
         include:
           # ==========================================
-          # 路线 A：传统 IPK 环境 (OpenWrt 24.10.8 最新稳定版)
+          # 路线 A：传统 IPK 环境 (OpenWrt 24.10.8)
           # ==========================================
-          - arch: x86_64
+          - target: x86_64
+            arch: x86_64
             os_ver: 24.10.8
             pkg_ext: ipk
             sdk_url: https://downloads.openwrt.org/releases/24.10.8/targets/x86/64/openwrt-sdk-24.10.8-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst
             rust_target: x86_64-unknown-linux-musl
 
-          - arch: aarch64_generic
+          - target: armsr_armv8
+            arch: aarch64_generic
             os_ver: 24.10.8
             pkg_ext: ipk
             sdk_url: https://downloads.openwrt.org/releases/24.10.8/targets/armsr/armv8/openwrt-sdk-24.10.8-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
             rust_target: aarch64-unknown-linux-musl
 
+          - target: mediatek_filogic
+            arch: aarch64_cortex-a53
+            os_ver: 24.10.8
+            pkg_ext: ipk
+            sdk_url: https://downloads.openwrt.org/releases/24.10.8/targets/mediatek/filogic/openwrt-sdk-24.10.8-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+            rust_target: aarch64-unknown-linux-musl
+
           # ==========================================
           # 路线 B：全新 APK 环境 (OpenWrt 25.12.5)
           # ==========================================
-          - arch: x86_64
-            os_ver: 25.12.6
+          - target: x86_64
+            arch: x86_64
+            os_ver: 25.12.7
             pkg_ext: apk
-            sdk_url: https://downloads.openwrt.org/releases/25.12.5/targets/x86/64/openwrt-sdk-25.12.5-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/x86/64/openwrt-sdk-25.12.5-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             rust_target: x86_64-unknown-linux-musl
 
-          - arch: aarch64_generic
-            os_ver: 25.12.6
+          - target: armsr_armv8
+            arch: aarch64_generic
+            os_ver: 25.12.7
             pkg_ext: apk
-            sdk_url: https://downloads.openwrt.org/releases/25.12.5/targets/armsr/armv8/openwrt-sdk-25.12.5-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/armsr/armv8/openwrt-sdk-25.12.5-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            rust_target: aarch64-unknown-linux-musl
+
+          - target: mediatek_filogic
+            arch: aarch64_cortex-a53
+            os_ver: 25.12.7
+            pkg_ext: apk
+            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/openwrt-sdk-25.12.5-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             rust_target: aarch64-unknown-linux-musl
 
     steps:
@@ -104,31 +122,30 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           make defconfig
-          # 先并行加速编译，失败时回退至单线程排查具体错误
           make package/luci-app-geph5/compile V=s -j$(nproc) || make package/luci-app-geph5/compile V=s -j1
 
       - name: 🏷️ Collect and Rename Output Packages
         run: |
           mkdir -p release_pkgs
-          # 兼容大小写匹配所有 geph5 包，并移动到独立目录
           find openwrt-sdk/bin/ -type f \( -iname "*geph5*.ipk" -o -iname "*geph5*.apk" \) | while read -r file; do
             filename=$(basename "$file")
-            # 如果文件名中尚未包含该架构名称，则重命名以防并行 Release 时互相覆盖
-            if [[ "$filename" != *"${{ matrix.arch }}"* ]]; then
-              ext="${filename##*.}"
-              base="${filename%.*}"
-              new_name="${base}_${{ matrix.arch }}.${ext}"
+            ext="${filename##*.}"
+            base="${filename%.*}"
+            suffix="_openwrt${{ matrix.os_ver }}_${{ matrix.target }}_${{ matrix.arch }}"
+            if [[ "$base" != *"$suffix" ]]; then
+              new_name="${base}${suffix}.${ext}"
             else
               new_name="$filename"
             fi
             echo "📦 整理产物: $filename -> release_pkgs/$new_name"
-            cp "$file" "release_pkgs/$new_name"
+            cp -f "$file" "release_pkgs/$new_name"
           done
+          ls -la release_pkgs/
 
       - name: 📤 Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: luci-app-geph5-${{ matrix.os_ver }}-${{ matrix.arch }}-${{ matrix.pkg_ext }}
+          name: luci-app-geph5-${{ matrix.os_ver }}-${{ matrix.target }}-${{ matrix.arch }}-${{ matrix.pkg_ext }}
           path: release_pkgs/*
           if-no-files-found: error
 
