@@ -52,21 +52,21 @@ jobs:
             arch: x86_64
             os_ver: 25.12.7
             pkg_ext: apk
-            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/x86/64/openwrt-sdk-25.12.5-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/x86/64/openwrt-sdk-25.12.7-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             rust_target: x86_64-unknown-linux-musl
 
           - target: armsr_armv8
             arch: aarch64_generic
             os_ver: 25.12.7
             pkg_ext: apk
-            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/armsr/armv8/openwrt-sdk-25.12.5-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/armsr/armv8/openwrt-sdk-25.12.7-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             rust_target: aarch64-unknown-linux-musl
 
           - target: mediatek_filogic
             arch: aarch64_cortex-a53
             os_ver: 25.12.7
             pkg_ext: apk
-            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/openwrt-sdk-25.12.5-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             rust_target: aarch64-unknown-linux-musl
 
     steps:
