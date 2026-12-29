@@ -21,23 +21,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # ==========================================
-          # 路线 A：传统 IPK 环境 (OpenWrt 24.10.8)
-          # ==========================================
+          # 路线 A：IPK (OpenWrt 24.10.x)
           - target: x86_64
             arch: x86_64
             os_ver: 24.10.8
             pkg_ext: ipk
             sdk_url: https://downloads.openwrt.org/releases/24.10.8/targets/x86/64/openwrt-sdk-24.10.8-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst
             rust_target: x86_64-unknown-linux-musl
-
           - target: armsr_armv8
             arch: aarch64_generic
             os_ver: 24.10.8
             pkg_ext: ipk
             sdk_url: https://downloads.openwrt.org/releases/24.10.8/targets/armsr/armv8/openwrt-sdk-24.10.8-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
             rust_target: aarch64-unknown-linux-musl
-
           - target: mediatek_filogic
             arch: aarch64_cortex-a53
             os_ver: 24.10.8
@@ -45,23 +41,19 @@ jobs:
             sdk_url: https://downloads.openwrt.org/releases/24.10.8/targets/mediatek/filogic/openwrt-sdk-24.10.8-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst
             rust_target: aarch64-unknown-linux-musl
 
-          # ==========================================
-          # 路线 B：全新 APK 环境 (OpenWrt 25.12.7)
-          # ==========================================
+          # 路线 B：APK (OpenWrt 25.12.x)
           - target: x86_64
             arch: x86_64
             os_ver: 25.12.7
             pkg_ext: apk
             sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/x86/64/openwrt-sdk-25.12.7-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             rust_target: x86_64-unknown-linux-musl
-
           - target: armsr_armv8
             arch: aarch64_generic
             os_ver: 25.12.7
             pkg_ext: apk
             sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/armsr/armv8/openwrt-sdk-25.12.7-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             rust_target: aarch64-unknown-linux-musl
-
           - target: mediatek_filogic
             arch: aarch64_cortex-a53
             os_ver: 25.12.7
@@ -70,10 +62,10 @@ jobs:
             rust_target: aarch64-unknown-linux-musl
 
     steps:
-      - name: 📥 Checkout Repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: 🛠️ Setup Debian/Ubuntu Build Environment
+      - name: Setup Build Environment
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
@@ -83,23 +75,17 @@ jobs:
             gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
             rsync unzip zlib1g-dev file wget zstd curl
 
-      - name: 🦀 Install Rust Toolchain
+      - name: Install Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust_target }}
 
-      - name: 📦 Download and Prepare OpenWrt SDK
+      - name: Download and Prepare OpenWrt SDK
         run: |
-          echo "⬇️ 正在下载 SDK: ${{ matrix.sdk_url }}"
           curl -fsSL -o sdk.tar.zst "${{ matrix.sdk_url }}"
-
-          echo "✅ SDK 下载完成，开始解压..."
           mkdir -p openwrt-sdk
           tar -xf sdk.tar.zst -C openwrt-sdk --strip-components=1
-
-          echo "✅ SDK 解压完成，开始同步代码..."
           mkdir -p openwrt-sdk/package/luci-app-geph5
-
           rsync -a \
             --exclude='.git' \
             --exclude='.github' \
@@ -107,24 +93,23 @@ jobs:
             --exclude='sdk.tar.zst' \
             ./ openwrt-sdk/package/luci-app-geph5/
 
-          echo "✅ 代码准备就绪。"
-
-      - name: 🔧 Patch Makefile for Cross-Compilation
+      - name: Patch Makefile for Cross-Compilation
         run: |
           TARGET_MAKEFILE="openwrt-sdk/package/luci-app-geph5/Makefile"
           if grep -q "x86_64-unknown-linux-musl" "$TARGET_MAKEFILE"; then
             sed -i "s/x86_64-unknown-linux-musl/${{ matrix.rust_target }}/g" "$TARGET_MAKEFILE"
           fi
 
-      - name: 🚀 Compile luci-app-geph5 Package
+      - name: Compile luci-app-geph5 Package
         working-directory: openwrt-sdk
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          echo "CONFIG_PACKAGE_luci-app-geph5=m" >> .config
           make defconfig
           make package/luci-app-geph5/compile V=s -j$(nproc) || make package/luci-app-geph5/compile V=s -j1
 
-      - name: 🏷️ Collect and Rename Output Packages
+      - name: Collect and Rename Output Packages
         run: |
           mkdir -p release_pkgs
           find openwrt-sdk/bin/ -type f \( -iname "*geph5*.ipk" -o -iname "*geph5*.apk" \) | while read -r file; do
@@ -137,19 +122,18 @@ jobs:
             else
               new_name="$filename"
             fi
-            echo "📦 整理产物: $filename -> release_pkgs/$new_name"
             cp -f "$file" "release_pkgs/$new_name"
           done
           ls -la release_pkgs/
 
-      - name: 📤 Upload Artifacts
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: luci-app-geph5-${{ matrix.os_ver }}-${{ matrix.target }}-${{ matrix.arch }}-${{ matrix.pkg_ext }}
           path: release_pkgs/*
           if-no-files-found: error
 
-      - name: 🚀 Create GitHub Release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
