@@ -46,7 +46,7 @@ jobs:
             rust_target: aarch64-unknown-linux-musl
 
           # ==========================================
-          # 路线 B：全新 APK 环境 (OpenWrt 25.12.5)
+          # 路线 B：全新 APK 环境 (OpenWrt 25.12.7)
           # ==========================================
           - target: x86_64
             arch: x86_64
